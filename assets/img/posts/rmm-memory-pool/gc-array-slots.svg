@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="504" height="170" viewBox="0 0 504 170" role="img" lang="en" xml:lang="en" aria-labelledby="title description">
+  <title id="title">Which tensor survives into batch 3?</title>
+  <desc id="description">Two snapshots during one call to the same loop. At batch 2, the loop uses tensor 2, while the first Numba JIT frame still reaches tensor 1 through its first argument, a view whose gpu_data._owner is the original tensor. The loop deletes view and tensor between snapshots. At batch 3, tensor 2 is gone and the loop uses tensor 3. The blue arrays show the same tensor 1 at both times.</desc>
+  <style>
+    svg {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --paper: #fff;
+      --ink: #242628;
+      --muted: #56595c;
+      --edge: #888b8e;
+      --cell: #eee;
+      --blue: #275a78;
+      --blue-edge: #55809a;
+      --blue-cell: #e1edf4;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --paper: #1d1d1d;
+        --ink: #eee;
+        --muted: #bbb;
+        --edge: #999;
+        --cell: #333;
+        --blue: #b3d8ec;
+        --blue-edge: #81aabe;
+        --blue-cell: #263d4b;
+      }
+    }
+    text { fill: var(--ink); }
+    .label, .batch { font-size: 17px; font-weight: 600; }
+    .code { fill: var(--muted); font: 13px "IBM Plex Mono", Menlo, Consolas, monospace; }
+    .tensor { font-size: 17px; font-weight: 600; text-anchor: middle; }
+    .first { color: var(--blue-edge); --surface: var(--blue-cell); }
+    .first text { fill: var(--blue); }
+    .current { color: var(--edge); --surface: var(--cell); }
+    .link { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+  <defs>
+    <g id="array" stroke="currentColor" stroke-width="1">
+      <rect x=".5" y=".5" width="107" height="43" rx="3" fill="var(--surface)"/>
+      <path d="M1 29.5H107 M16 30v13 M32 30v13 M48 30v13 M91 30v13" fill="none"/>
+      <g fill="currentColor" stroke="none">
+        <circle cx="65" cy="36.5" r="1.1"/><circle cx="70" cy="36.5" r="1.1"/><circle cx="75" cy="36.5" r="1.1"/>
+      </g>
+    </g>
+  </defs>
+  <rect width="504" height="170" fill="var(--paper)"/>
+  <g class="batch" text-anchor="middle">
+    <text x="269" y="27">Batch 2</text>
+    <text x="434" y="27">Batch 3</text>
+  </g>
+  <g class="first">
+    <text class="label" x="12" y="60">First JIT frame</text>
+    <text class="code" x="12" y="80">args[0].gpu_data._owner</text>
+    <path class="link" d="M151 55h57m-5 -4 5 4-5 4 M323 63h57"/>
+    <g transform="translate(215 41)">
+      <use href="#array"/><text class="tensor" x="54" y="21">Tensor 1</text>
+    </g>
+    <g transform="translate(380 41)">
+      <use href="#array"/><text class="tensor" x="54" y="21">Tensor 1</text>
+    </g>
+  </g>
+  <g class="current">
+    <text class="label" x="12" y="130">Loop variable</text>
+    <text class="code" x="12" y="150">tensor</text>
+    <path class="link" d="M151 125h57m-5 -4 5 4-5 4 M323 133h22 M348 129l8 8m0 -8-8 8"/>
+    <text class="code" x="352" y="154" text-anchor="middle">del</text>
+    <g transform="translate(215 111)">
+      <use href="#array"/><text class="tensor" x="54" y="21">Tensor 2</text>
+    </g>
+    <g transform="translate(380 111)">
+      <use href="#array"/><text class="tensor" x="54" y="21">Tensor 3</text>
+    </g>
+  </g>
+</svg>
