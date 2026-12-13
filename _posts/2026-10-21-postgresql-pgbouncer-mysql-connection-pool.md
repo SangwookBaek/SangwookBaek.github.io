@@ -38,7 +38,9 @@ flowchart LR
 
 각 파드의 풀을 따로 보면 같은 설정으로 동작하고 있지만, DB에는 그 연결들이 모두 합쳐져 들어온다. 낮아진 한도에서는 평소 연결에 이 중복까지 더해지니 버티기 어려웠다.
 
-오류 직후 확인한 스냅샷에는 앱 계정의 idle 연결이 29개 있었다. 이 숫자만으로 전부 풀에 반환된 연결인지까지는 알 수 없지만, 쿼리를 실행하지 않는 연결이 상당수 남아 있던 건 맞다. 기존 파드의 풀에서 놀고 있는 연결을 새 파드가 함께 쓸 수 있다면, 각자 연결을 보관하는 부담을 줄일 수 있지 않을까?
+오류 직후 확인한 스냅샷에는 앱 계정의 idle 연결이 29개 있었다. 이 숫자만으로 전부 풀에 반환된 연결인지까지는 알 수 없지만, 쿼리를 실행하지 않는 연결이 상당수 남아 있던 건 맞다.
+
+기존 파드의 풀에서 놀고 있는 연결을 새 파드가 함께 쓸 수 있다면, 각자 연결을 보관하는 부담을 줄일 수 있지 않을까?
 
 그러다 떠오른 게 PgBouncer였다. PostgreSQL에서 `Too many connections`가 나면 PgBouncer를 붙인다는 말은 거의 공식처럼 들어왔는데, 정작 그게 무슨 일을 해서 문제가 풀리는지는 몰랐다. 혹시 방금 떠올린 게 바로 그 역할일까?
 
@@ -76,11 +78,15 @@ transaction pooling은 앱 접속이 유지되더라도 트랜잭션이 끝나�
 
 이걸 롤아웃 상황에 대입하면, 새 파드가 접속할 때 늘어나는 것은 앱과 PgBouncer 사이의 연결이다. 그 수만큼 PostgreSQL 연결을 새로 만들 필요는 없다. 기존 파드가 트랜잭션을 마치고 반환한 DB 연결을 새 파드의 작업에 배정하면 된다.
 
-아, 이런 의미에서 PgBouncer를 쓰는 거구나. 각 앱이 자기 안에서만 재사용하던 연결을 여러 앱이 함께 재사용하게 만드는 것이다. 그렇다고 idle 연결이 사라지는 건 아니다. PgBouncer 쪽에도 idle DB 연결은 남는다. 달라지는 건 **그 연결의 다음 사용자가 같은 파드여야 한다는 제약이 풀린다는 것**이다.
+아, 이런 의미에서 PgBouncer를 쓰는 거구나. 각 앱이 자기 안에서만 재사용하던 연결을 여러 앱이 함께 재사용하게 만드는 것이다.
+
+그렇다고 idle 연결이 사라지는 건 아니다. PgBouncer 쪽에도 idle DB 연결은 남는다. 달라지는 건 **그 연결의 다음 사용자가 같은 파드여야 한다는 제약이 풀린다는 것**이다.
 
 ### 실제로 같은 backend를 재사용할까?
 
-설명대로라면 클라이언트가 늘어도 DB 연결은 그대로여야 한다. 로컬 Docker에서 PostgreSQL 18.6과 PgBouncer 1.26.1을 띄워 확인했다. 뒤에서 비교할 MySQL 8.4.13도 같은 환경에 띄웠다. 컨테이너는 Linux ARM64이고, 두 DB에 각각 CPU 2개·메모리 1 GiB 한도를 두고 PostgreSQL의 `shared_buffers`와 MySQL의 InnoDB buffer pool을 128 MiB로 맞췄다.
+설명대로라면 클라이언트가 늘어도 DB 연결은 그대로여야 한다. 로컬 Docker에서 PostgreSQL 18.6과 PgBouncer 1.26.1을 띄워 확인했다.
+
+뒤에서 비교할 MySQL 8.4.13도 같은 환경에 띄웠다. 컨테이너는 Linux ARM64이고, 두 DB에 각각 CPU 2개·메모리 1 GiB 한도를 두고 PostgreSQL의 `shared_buffers`와 MySQL의 InnoDB buffer pool을 128 MiB로 맞췄다.
 
 실제 Kubernetes 롤아웃 대신, 연결을 20개씩 유지하는 클라이언트 그룹 두 개로 기존 파드와 새 파드가 겹치는 상황을 흉내 냈다. PgBouncer 설정은 다음과 같다.
 
@@ -91,7 +97,9 @@ reserve_pool_size = 0
 max_client_conn = 150
 ```
 
-각 연결에서 `pg_backend_pid()`를 조회하면 실제로 작업한 PostgreSQL backend를 알 수 있다. 연결 수가 그대로라는 것만으로는 재사용이라고 단정하기 어렵지만, 새 그룹에서도 같은 PID가 나온다면 같은 backend를 다시 썼다는 직접적인 증거가 된다. 트랜잭션은 `pg_sleep(0.15)`로 잠시 유지하고, 그룹 안의 연결들에서 동시에 실행했다.
+각 연결에서 `pg_backend_pid()`를 조회하면 실제로 작업한 PostgreSQL backend를 알 수 있다. 연결 수가 그대로라는 것만으로는 재사용이라고 단정하기 어렵지만, 새 그룹에서도 같은 PID가 나온다면 같은 backend를 다시 썼다는 직접적인 증거가 된다.
+
+트랜잭션은 `pg_sleep(0.15)`로 잠시 유지하고, 그룹 안의 연결들에서 동시에 실행했다.
 
 ![PgBouncer 클라이언트 20개와 40개에서 같은 PostgreSQL 연결 5개를 재사용한 코드와 출력](/assets/img/posts/postgres-connections/pgbouncer-rollout.png)
 
@@ -105,11 +113,15 @@ max_client_conn = 150
 
 ![DB 연결 5개로 트랜잭션 20개를 처리할 때 약 0.61초가 걸린 코드와 출력](/assets/img/posts/postgres-connections/pgbouncer-queue.png)
 
-모두 끝나는 데 약 0.61초가 걸렸다. 5개씩 네 차례 처리하는 데 필요한 0.6초와 거의 같다. 연결을 적게 유지하는 대가로 남은 요청은 줄을 선다. 처리량 벤치마크가 아니라, 일부러 대기 시간을 넣어 배정 방식을 확인한 실험이다.
+모두 끝나는 데 약 0.61초가 걸렸다. 5개씩 네 차례 처리하는 데 필요한 0.6초와 거의 같다.
+
+연결을 적게 유지하는 대가로 남은 요청은 줄을 선다. 처리량 벤치마크가 아니라, 일부러 대기 시간을 넣어 배정 방식을 확인한 실험이다.
 
 그리고 transaction pooling에서는 다음 트랜잭션이 같은 DB 연결을 받는다는 보장이 없다. `LISTEN`이나 세션 단위 advisory lock처럼 세션에 상태를 남기는 기능은 맞지 않는다. [PgBouncer 모드별 호환성](https://www.pgbouncer.org/features.html)
 
-prepared statement도 여기에 걸린다. 위 실험은 psycopg의 `prepare_threshold=None`으로 prepared statement를 꺼둔 상태였다. 그런데 우리 앱이 쓰는 asyncpg는 기본으로 prepared statement를 캐시한다. 그대로 transaction pooling에 붙이면 어떤 연결에 만들어둔 statement를 다른 연결에서 찾게 될 수 있으니, asyncpg의 `statement_cache_size`나 PgBouncer의 `max_prepared_statements`를 따로 확인해야 한다. [PgBouncer 설정](https://www.pgbouncer.org/config.html)
+prepared statement도 여기에 걸린다. 위 실험은 psycopg의 `prepare_threshold=None`으로 prepared statement를 꺼둔 상태였다.
+
+그런데 우리 앱이 쓰는 asyncpg는 기본으로 prepared statement를 캐시한다. 그대로 transaction pooling에 붙이면 어떤 연결에 만들어둔 statement를 다른 연결에서 찾게 될 수 있으니, asyncpg의 `statement_cache_size`나 PgBouncer의 `max_prepared_statements`를 따로 확인해야 한다. [PgBouncer 설정](https://www.pgbouncer.org/config.html)
 
 연결 수를 계산할 때도 주의할 점이 있다. 풀은 DB와 사용자 조합마다 나뉘고, PgBouncer를 여러 인스턴스로 띄우면 인스턴스마다 풀을 가진다. 그래서 실제 DB 연결 예산은 `default_pool_size × 풀 개수 × 인스턴스 수`로 따져봐야 한다.
 
@@ -197,13 +209,21 @@ PID     NLWP    COMMAND
 
 프로세스는 그대로 1개이고, 스레드만 **37 → 77개**로 40개 늘었다.
 
-메모리는 조금 더 고민이 필요했다. 단순하게는 프로세스마다 메모리 사용량(RSS)을 구해서 더하면 될 것 같았는데, PostgreSQL에서는 이 방법이 맞지 않는다고 한다. `shared_buffers` 때문인 것 같다. backend 프로세스들은 `shared_buffers`라는 공유 메모리를 함께 쓰는데, RSS는 공유 메모리도 각 프로세스의 사용량에 넣어서 보여준다. 프로세스 40개의 RSS를 그대로 더하면 같은 공유 메모리를 여러 번 세게 된다.
+메모리는 조금 더 고민이 필요했다. 단순하게는 프로세스마다 메모리 사용량(RSS)을 구해서 더하면 될 것 같았는데, PostgreSQL에서는 이 방법이 맞지 않는다고 한다.
 
-그래서 프로세스 하나하나가 아니라 컨테이너 전체가 쓰는 메모리를 봤다. Docker는 cgroup으로 컨테이너의 자원을 제한하고, cgroup은 그 안에서 쓰는 메모리를 집계해 파일로 보여준다. `memory.current`는 컨테이너 전체 사용량이라 공유 메모리도 한 번만 들어간다. 그런데 여기에는 연결과 상관없는 것도 들어 있었다.
+`shared_buffers` 때문인 것 같다. backend 프로세스들은 `shared_buffers`라는 공유 메모리를 함께 쓰는데, RSS는 공유 메모리도 각 프로세스의 사용량에 넣어서 보여준다. 프로세스 40개의 RSS를 그대로 더하면 같은 공유 메모리를 여러 번 세게 된다.
 
-찾아보니 리눅스는 메모리를 크게 두 종류로 나눠서 센다. 하나는 디스크의 파일과 연결된 메모리(file)다. 읽어 온 파일을 담아두는 캐시나 실행 파일을 올려둔 영역이 여기에 속하고, 원본이 디스크에 있으니 필요하면 버렸다가 다시 읽으면 된다. 다른 하나는 대응하는 파일이 없는 메모리(anon, anonymous)다. 프로세스가 `malloc`으로 잡은 힙이나 스레드 스택이 여기에 속한다. `memory.current`는 이 둘을 합친 값이라, 측정하는 사이에 디스크를 읽어 캐시가 늘면 연결과 상관없는 변화가 섞인다.
+그래서 프로세스 하나하나가 아니라 컨테이너 전체가 쓰는 메모리를 봤다. Docker는 cgroup으로 컨테이너의 자원을 제한하고, cgroup은 그 안에서 쓰는 메모리를 집계해 파일로 보여준다.
 
-그러면 idle 연결의 비용은 어느 쪽에 쌓일까? PostgreSQL backend가 자기 몫으로 쓰는 힙과 스택, MySQL 연결 스레드의 스택과 연결 상태는 모두 프로세스가 직접 잡은 메모리, 즉 anon이다. 반대로 `shared_buffers` 같은 공유 메모리는 cgroup에서 file 쪽으로 분류된다. 그래서 `memory.stat`의 `anon` 값을 따로 보면 캐시 변화도 빠지고 공유 메모리도 빠진, **연결이 늘면서 프로세스와 스레드가 새로 잡은 메모리**에 가깝게 볼 수 있다. 전체 그림을 놓치지 않으려고 `memory.current`도 같이 적었다. [Linux cgroup v2 메모리 지표](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+`memory.current`는 컨테이너 전체 사용량이라 공유 메모리도 한 번만 들어간다. 그런데 여기에는 연결과 상관없는 것도 들어 있었다.
+
+찾아보니 리눅스는 메모리를 크게 두 종류로 나눠서 센다. 하나는 디스크의 파일과 연결된 메모리(file)다. 읽어 온 파일을 담아두는 캐시나 실행 파일을 올려둔 영역이 여기에 속하고, 원본이 디스크에 있으니 필요하면 버렸다가 다시 읽으면 된다.
+
+다른 하나는 대응하는 파일이 없는 메모리(anon, anonymous)다. 프로세스가 `malloc`으로 잡은 힙이나 스레드 스택이 여기에 속한다. `memory.current`는 이 둘을 합친 값이라, 측정하는 사이에 디스크를 읽어 캐시가 늘면 연결과 상관없는 변화가 섞인다.
+
+그러면 idle 연결의 비용은 어느 쪽에 쌓일까? PostgreSQL backend가 자기 몫으로 쓰는 힙과 스택, MySQL 연결 스레드의 스택과 연결 상태는 모두 프로세스가 직접 잡은 메모리, 즉 anon이다. 반대로 `shared_buffers` 같은 공유 메모리는 cgroup에서 file 쪽으로 분류된다.
+
+그래서 `memory.stat`의 `anon` 값을 따로 보면 캐시 변화도 빠지고 공유 메모리도 빠진, **연결이 늘면서 프로세스와 스레드가 새로 잡은 메모리**에 가깝게 볼 수 있다. 전체 그림을 놓치지 않으려고 `memory.current`도 같이 적었다. [Linux cgroup v2 메모리 지표](https://docs.kernel.org/admin-guide/cgroup-v2.html)
 
 ```console
 $ docker exec blog-connection-lab-postgres-1 cat /sys/fs/cgroup/memory.current
@@ -221,7 +241,9 @@ anon 5513216
 
 상태마다 한 번씩 읽은 값이라 조금은 흔들릴 수 있다. 그래도 이 조건에서는 PostgreSQL의 idle 연결이 더 비쌌다.
 
-다만 MySQL은 연결을 붙이기 전 기본 메모리부터 더 컸다. 여기서 비교한 건 총량이 아니라 **idle 연결 40개를 추가했을 때의 증가분**이다. 데이터 없이 `SELECT 1`만 실행한 결과라서, 운영 환경의 연결당 비용이나 두 DB의 일반적인 배율로 볼 수는 없다. 실제 쿼리가 돌면 PostgreSQL의 `work_mem`이나 MySQL의 작업별 버퍼 같은 실행 비용이 따로 붙는데, 이번 측정은 거기까지 보지 않았다. [PostgreSQL 작업 메모리](https://www.postgresql.org/docs/18/runtime-config-resource.html#GUC-WORK-MEM), [MySQL 작업별 버퍼](https://dev.mysql.com/doc/refman/8.4/en/memory-use.html)
+다만 MySQL은 연결을 붙이기 전 기본 메모리부터 더 컸다. 여기서 비교한 건 총량이 아니라 **idle 연결 40개를 추가했을 때의 증가분**이다.
+
+데이터 없이 `SELECT 1`만 실행한 결과라서, 운영 환경의 연결당 비용이나 두 DB의 일반적인 배율로 볼 수는 없다. 실제 쿼리가 돌면 PostgreSQL의 `work_mem`이나 MySQL의 작업별 버퍼 같은 실행 비용이 따로 붙는데, 이번 측정은 거기까지 보지 않았다. [PostgreSQL 작업 메모리](https://www.postgresql.org/docs/18/runtime-config-resource.html#GUC-WORK-MEM), [MySQL 작업별 버퍼](https://dev.mysql.com/doc/refman/8.4/en/memory-use.html)
 
 그래도 앞의 PgBouncer 실험과 이어서 보면 그림이 맞춰진다. 클라이언트 40개를 PostgreSQL 연결 5개로 받으면, backend 프로세스도 40개 대신 5개만 유지하면 된다. PostgreSQL에서는 idle 연결 하나가 프로세스 하나라서, 연결을 공유했을 때 아끼는 양이 크다. PgBouncer 이야기가 유독 PostgreSQL에서 자주 나오는 이유는 이쪽에 가까워 보인다.
 

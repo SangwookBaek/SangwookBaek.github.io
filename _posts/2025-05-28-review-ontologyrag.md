@@ -55,7 +55,9 @@ OSSCA에서 Ontology 기반 GraphRAG 프로젝트에 참여했다. USTR 보도�
 
 앞서 수집한 Raw 데이터를 기반으로 GraphRAG에 적합한 형태로 지식 시스템을 구축한다. 특히 LightRAG에서는 RDF(Resource Description Framework)가 아닌 PLG(Property Labeled Graph) 형식을 사용하므로, 해당 형식에 맞춰 데이터를 구성해야 한다.
 
-이를 위해 먼저 Entity Set을 정의하고, PLG 형식의 트리플을 생성할 수 있도록 Prompt를 설계 및 튜닝한다. 해당 프롬프트는 문서 내에서 의미 있는 관계를 추출하고, 이를 Neo4j에 적재하는 데 사용된다. 동시에 벡터 기반 질의를 위한 임베딩도 생성하여 Vector DB에 함께 저장한다.
+이를 위해 먼저 Entity Set을 정의하고, PLG 형식의 트리플을 생성할 수 있도록 Prompt를 설계 및 튜닝한다.
+
+해당 프롬프트는 문서 내에서 의미 있는 관계를 추출하고, 이를 Neo4j에 적재하는 데 사용된다. 동시에 벡터 기반 질의를 위한 임베딩도 생성하여 Vector DB에 함께 저장한다.
 
 LightRAG는 Graph 기반의 구조화 질의와 Vector 기반의 유사도 검색을 병렬적으로 수행하므로, 두 저장소(Neo4j와 Vector DB)에 모두 데이터를 적재하는 것이 핵심이다.
 
@@ -180,7 +182,9 @@ LightRAG 논문(https://sangwookbaek.github.io/posts/review-lightrag/)과 실제
 
 이상적으로는 3팀의 페르소나와 예상 쿼리를 바탕으로 엔터티를 정의하는 것이 바람직했지만, 시간 제약으로 인해 병렬적으로 작업을 진행해야 했기 때문에 우선 Entity를 정의한 후 이를 기반으로 프롬프트를 구성하였다.
 
-Entity 정의 과정에서는 World Bank의 *Supply Chain Management Guidance* 문서를 참고하고, 실제 USTR 보도자료를 분석하여 자주 등장하고 중요하다고 판단되는 개념들을 수집하였다. 또한 기존 LightRAG 프롬프트나 다른 온톨로지 관련 논문 사례들을 참고했을 때, Entity 개수는 10개 내외가 적절하다고 판단하여 이에 맞춰 선정하였다.
+Entity 정의 과정에서는 World Bank의 *Supply Chain Management Guidance* 문서를 참고하고, 실제 USTR 보도자료를 분석하여 자주 등장하고 중요하다고 판단되는 개념들을 수집하였다.
+
+또한 기존 LightRAG 프롬프트나 다른 온톨로지 관련 논문 사례들을 참고했을 때, Entity 개수는 10개 내외가 적절하다고 판단하여 이에 맞춰 선정하였다.
 
 이와 같은 방식으로 정의된 Entity Set을 바탕으로 PLG(Property Labeled Graph) 형식의 관계 트리플을 생성할 수 있도록 프롬프트를 구성하고 튜닝하였으며, 생성된 데이터는 Neo4j에 적재된다. 동시에 문서 임베딩을 생성하여 Vector DB에도 함께 저장한다.
 
@@ -387,7 +391,9 @@ prompt를 통해 생성되는 결과는 다음과 같다.
 
 프롬프트의 경우 hydra를 이용해서 버전별로 파일을 만들어 관리했다.
 
-그런데 이는 인스턴스에서 entity 추출을 버전 관리할 때 유용하지만 팀원 분들과 협업을 하기에는 아쉬움이 있었다. 우리는 노션을 통해서 협업했기 때문에 구조화되어있는 prompt를 notion에 table에 삽입하는 방식을 취했다.
+그런데 이는 인스턴스에서 entity 추출을 버전 관리할 때 유용하지만 팀원 분들과 협업을 하기에는 아쉬움이 있었다.
+
+우리는 노션을 통해서 협업했기 때문에 구조화되어있는 prompt를 notion에 table에 삽입하는 방식을 취했다.
 
 - notion table
     

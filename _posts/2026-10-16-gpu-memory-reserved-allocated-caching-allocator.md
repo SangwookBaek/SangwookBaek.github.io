@@ -52,7 +52,9 @@ Block* next{nullptr};
 
 크기와 주소, 사용 중인지 여부, 분할된 이웃 block을 가리키는 포인터를 갖고 있다. `size`와 `requested_size`가 따로 있다는 것도 눈에 들어왔다. 요청한 크기와 실제 block 크기가 꼭 같지는 않다는 뜻인가.
 
-직접 확인하려고 H100에서 작은 텐서를 만들고 `torch.cuda.memory_snapshot()`을 찍어봤다. PyTorch 2.8.0+cu126의 `native` backend에서 `expandable_segments=False`로 실행했다. 이 API가 돌려주는 건 내부 메모리 상태를 담은 Python 딕셔너리 목록이다. 아래의 `inspect_segment()`는 그중 추적하는 segment의 `total_size`, `allocated_size`, 각 block의 `size`·`state`만 골라 MiB로 출력하는 함수다. 함수와 준비 코드는 다음과 같다.
+직접 확인하려고 H100에서 작은 텐서를 만들고 `torch.cuda.memory_snapshot()`을 찍어봤다. PyTorch 2.8.0+cu126의 `native` backend에서 `expandable_segments=False`로 실행했다.
+
+이 API가 돌려주는 건 내부 메모리 상태를 담은 Python 딕셔너리 목록이다. 아래의 `inspect_segment()`는 그중 추적하는 segment의 `total_size`, `allocated_size`, 각 block의 `size`·`state`만 골라 MiB로 출력하는 함수다. 함수와 준비 코드는 다음과 같다.
 
 ```python
 import gc
@@ -88,7 +90,9 @@ def inspect_segment(address):
 
 ![segment와 block 실행 코드 및 결과](/assets/img/posts/rmm-memory-pool/segment-reuse-block.png)
 
-그 다음 3 MiB짜리 `c`를 만들었더니 `reused_a_address: True`가 나왔다. 그런데 block 크기는 여전히 4 MiB다. 이번 설정에서 큰 block을 나눌 때는 남는 크기가 1 MiB보다 커야 하는데, 4에서 3을 떼면 정확히 1 MiB만 남아 분할하지 않은 것이다. 그래서 텐서의 데이터는 3 MiB여도 할당자가 내준 block은 4 MiB였다. [block 분할 조건](https://github.com/pytorch/pytorch/blob/v2.8.0/c10/cuda/CUDACachingAllocator.cpp#L2510)
+그 다음 3 MiB짜리 `c`를 만들었더니 `reused_a_address: True`가 나왔다. 그런데 block 크기는 여전히 4 MiB다.
+
+이번 설정에서 큰 block을 나눌 때는 남는 크기가 1 MiB보다 커야 하는데, 4에서 3을 떼면 정확히 1 MiB만 남아 분할하지 않은 것이다. 그래서 텐서의 데이터는 3 MiB여도 할당자가 내준 block은 4 MiB였다. [block 분할 조건](https://github.com/pytorch/pytorch/blob/v2.8.0/c10/cuda/CUDACachingAllocator.cpp#L2510)
 
 ![segment와 block 실행 코드 및 결과](/assets/img/posts/rmm-memory-pool/segment-merge-blocks.png)
 
@@ -98,7 +102,9 @@ def inspect_segment(address):
 
 `empty_cache()`를 호출한 뒤에야 빈 목록이 나왔다. 추적하던 segment가 snapshot에서 사라진 것이다. 앞에서 본 `allocated`와 `reserved`의 차이가 실제 객체 상태에서는 이렇게 나타나는 거였다.
 
-이렇게 보니 안 쓰는 메모리를 무조건 반납해야 한다는 생각도 달라졌다. PyTorch 입장에서는 다음 텐서가 가져갈 수 있도록 보관한 공간이었다. 그런데 이 전략이 통하려면, 다음 요청도 그 block을 관리하는 할당자로 들어와야 한다.
+이렇게 보니 안 쓰는 메모리를 무조건 반납해야 한다는 생각도 달라졌다. PyTorch 입장에서는 다음 텐서가 가져갈 수 있도록 보관한 공간이었다.
+
+그런데 이 전략이 통하려면, 다음 요청도 그 block을 관리하는 할당자로 들어와야 한다.
 
 ## 근데 다음 요청이 CuPy라면
 
@@ -113,7 +119,9 @@ CuPy 요청    → CuPy 풀      → CUDA
 
 PyTorch의 캐시에 빈 공간이 있어도 CuPy의 기본 풀은 그 공간을 직접 꺼내 쓸 수 없다. 같은 프로세스라는 사실만으로 두 할당자의 재사용 범위가 합쳐지지는 않는다.
 
-`torch.cuda.empty_cache()`로 사용하지 않는 캐시를 반납하면 다른 할당자가 쓸 여지가 생긴다. 다만 이 함수도 살아 있는 텐서를 없애지는 않는다. 앞의 기본 할당자에서는 segment 안에 사용 중이거나 GPU 작업의 완료를 기다리는 block이 남아 있으면 그 segment를 통째로 반납할 수 없다. `reserved - allocated`를 그대로 “즉시 반납 가능한 양”으로 읽으면 안 되는 이유다. [PyTorch의 segment와 block 설명](https://docs.pytorch.org/docs/2.8/torch_cuda_memory.html#snapshot-api-reference)
+`torch.cuda.empty_cache()`로 사용하지 않는 캐시를 반납하면 다른 할당자가 쓸 여지가 생긴다. 다만 이 함수도 살아 있는 텐서를 없애지는 않는다.
+
+앞의 기본 할당자에서는 segment 안에 사용 중이거나 GPU 작업의 완료를 기다리는 block이 남아 있으면 그 segment를 통째로 반납할 수 없다. `reserved - allocated`를 그대로 “즉시 반납 가능한 양”으로 읽으면 안 되는 이유다. [PyTorch의 segment와 block 설명](https://docs.pytorch.org/docs/2.8/torch_cuda_memory.html#snapshot-api-reference)
 
 라이브러리 사이를 넘어갈 때마다 캐시를 비우는 방법은 생각할 수 있다. 그런데 그러면 재사용하려고 만든 캐시를 매번 비우고, 다음 라이브러리는 다시 메모리를 받아야 한다.
 
@@ -125,7 +133,9 @@ RMM(RAPIDS Memory Manager)은 GPU 메모리 할당 방식을 memory resource로 
 
 이번 실험에서는 `CudaAsyncMemoryResource`를 선택했다. 이 resource는 CUDA의 stream-ordered allocator를 사용한다. `cudaMallocAsync`와 `cudaFreeAsync` 계열로 할당·해제를 처리하고, 그 아래 CUDA 풀이 메모리를 보관한다. [RMM의 async resource 설명](https://docs.rapids.ai/api/librmm/stable/classrmm_1_1mr_1_1cuda__async__memory__resource.html)
 
-왜 stream이 여기서 나올까. Python에서 텐서를 놓았더라도 GPU에서는 그 메모리를 쓰는 작업이 아직 진행 중일 수 있다. 따라서 재사용하려면 이전 사용이 끝났다는 순서가 필요하다. stream-ordered allocator는 할당과 해제를 GPU 작업의 실행 순서에 연결한다. 다른 stream을 걸치면 그 사이의 의존성도 맞아야 한다. [CUDA의 stream ordering 설명](https://developer.nvidia.com/blog/using-cuda-stream-ordered-memory-allocator-part-1/)
+왜 stream이 여기서 나올까. Python에서 텐서를 놓았더라도 GPU에서는 그 메모리를 쓰는 작업이 아직 진행 중일 수 있다. 따라서 재사용하려면 이전 사용이 끝났다는 순서가 필요하다.
+
+stream-ordered allocator는 할당과 해제를 GPU 작업의 실행 순서에 연결한다. 다른 stream을 걸치면 그 사이의 의존성도 맞아야 한다. [CUDA의 stream ordering 설명](https://developer.nvidia.com/blog/using-cuda-stream-ordered-memory-allocator-part-1/)
 
 여기에 PyTorch와 CuPy의 할당 요청을 연결했다.
 
@@ -262,7 +272,9 @@ GPU를 거의 채우는 STEP 8은 당시 실행하지 않았다. 사용 중인 �
 
 PyTorch만 반복해서 쓰면 자체 캐시로 충분할 수 있다. PyTorch와 CuPy가 번갈아 메모리를 크게 쓰는 경우에는 재사용 범위를 라이브러리 밖으로 넓힐 이유가 생긴다. RMM은 이번 실험에서 두 할당 경로를 같은 resource로 연결하는 수단이었다.
 
-그 연결 덕분에 512 MiB를 추가로 받지 않아도 되는 건 봤다. 대신 메모리 카운터를 읽는 방법과 반납을 제어하는 위치도 같이 바뀌었다. 실제 워커에서 이 교환이 이득인지 판단하려면 어느 라이브러리가 언제 얼마나 할당하는지, 작업이 끝난 뒤 무엇을 남기는지 더 봐야 한다.
+그 연결 덕분에 512 MiB를 추가로 받지 않아도 되는 건 봤다. 대신 메모리 카운터를 읽는 방법과 반납을 제어하는 위치도 같이 바뀌었다.
+
+실제 워커에서 이 교환이 이득인지 판단하려면 어느 라이브러리가 언제 얼마나 할당하는지, 작업이 끝난 뒤 무엇을 남기는지 더 봐야 한다.
 
 내가 다음에 확인하고 싶은 건 메모리가 부족한 상태에서의 동작이다. 공유 풀을 직접 쓰는 요청과, 풀 밖에서 들어오는 요청을 나눠서 보면 될 것 같다. 그때는 “풀이 있으니 성공할 것”이라는 예상뿐 아니라, 예상과 다른 결과가 나왔을 때 어떤 회수 경로가 작동했는지도 같이 봐야겠다.
 

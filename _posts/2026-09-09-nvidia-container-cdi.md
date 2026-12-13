@@ -9,7 +9,9 @@ use_math: false
 
 추론 서버에서 **컨테이너의 CUDA 초기화가 실패하는 문제**가 있었다. 호스트에서는 GPU를 정상적으로 인식했지만 컨테이너 안에서는 CUDA를 사용할 수 없었다. 컨테이너와 프로세스는 살아 있었고, 재시작하면 GPU 접근이 회복됐다.
 
-재시작으로 당장의 문제는 풀렸지만, 왜 잘 쓰던 GPU에 접근하지 못하게 됐는지가 궁금했다. 그래서 NVIDIA Container Toolkit의 troubleshooting 문서를 찾아봤다. 우리가 겪은 증상과 비슷하게, 컨테이너가 실행 중인 상태에서 GPU 접근을 잃는 알려진 문제가 있었고 해결 방법 중 하나로 CDI가 제시되어 있었다.
+재시작으로 당장의 문제는 풀렸지만, 왜 잘 쓰던 GPU에 접근하지 못하게 됐는지가 궁금했다.
+
+그래서 NVIDIA Container Toolkit의 troubleshooting 문서를 찾아봤다. 우리가 겪은 증상과 비슷하게, 컨테이너가 실행 중인 상태에서 GPU 접근을 잃는 알려진 문제가 있었고 해결 방법 중 하나로 CDI가 제시되어 있었다.
 
 그런데 곧바로 CDI를 적용하는 것만으로는 왜 문제가 해결되는지 알 수 없었다. 기존 GPU 연결이 어떻게 만들어졌고, 실행 중인 컨테이너가 왜 그 연결만 잃었는지부터 확인해봤다.
 
@@ -44,7 +46,9 @@ runc가 격리된 Linux 프로세스를 생성
 
 컨테이너는 결국 호스트 커널에서 실행되는 프로세스다. `runc`가 OCI 설정을 실제 실행 환경으로 만든다는 점이 이번 문제를 이해하는 출발점이었다.
 
-기존 NVIDIA 연결은 이 생성 과정에 `prestart` hook을 끼워 넣는 방식이었다. `nvidia-container-runtime`이 OCI 설정에 NVIDIA hook을 등록한 뒤 native `runc`를 호출한다. `runc`가 컨테이너를 만들고 애플리케이션을 시작하기 직전에 hook을 한 번 실행하면, hook이 `nvidia-container-cli`를 통해 GPU 장치와 라이브러리, cgroup 접근 권한을 준비한다. [NVIDIA Container Runtime 구조](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/arch-overview.html)
+기존 NVIDIA 연결은 이 생성 과정에 `prestart` hook을 끼워 넣는 방식이었다. `nvidia-container-runtime`이 OCI 설정에 NVIDIA hook을 등록한 뒤 native `runc`를 호출한다.
+
+`runc`가 컨테이너를 만들고 애플리케이션을 시작하기 직전에 hook을 한 번 실행하면, hook이 `nvidia-container-cli`를 통해 GPU 장치와 라이브러리, cgroup 접근 권한을 준비한다. [NVIDIA Container Runtime 구조](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/arch-overview.html)
 
 ![NVIDIA Container Toolkit의 legacy runtime 구조](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/_images/runtime-architecture.png)
 
@@ -54,7 +58,9 @@ _출처: [NVIDIA Container Toolkit Architecture Overview](https://docs.nvidia.co
 
 hook 자체는 OCI 설정에 등록된다. 문제는 **hook이 실행되면서 추가한 GPU 접근 권한을 `runc`가 관리하는 OCI 장치 설정이 모를 수 있다는 것**이다. 처음 컨테이너를 만들 때는 hook이 실행되므로 CUDA가 정상적으로 동작한다.
 
-차이는 실행 중인 컨테이너의 cgroup이 다시 적용될 때 드러난다. `docker update`로 CPU나 메모리 제한을 바꾸는 작업은 컨테이너를 새로 만들지 않는다. systemd가 cgroup을 관리하는 일부 환경에서는 `systemctl daemon-reload`만으로도 기존 컨테이너의 cgroup 설정이 다시 적용될 수 있다. 어느 경우든 `runc create` 경로를 다시 지나지 않으므로 `prestart` hook도 재실행되지 않는다. [NVIDIA의 GPU 접근 소실 설명](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/troubleshooting.html#containers-losing-access-to-gpus-with-error-failed-to-initialize-nvml-unknown-error)
+차이는 실행 중인 컨테이너의 cgroup이 다시 적용될 때 드러난다. `docker update`로 CPU나 메모리 제한을 바꾸는 작업은 컨테이너를 새로 만들지 않는다. systemd가 cgroup을 관리하는 일부 환경에서는 `systemctl daemon-reload`만으로도 기존 컨테이너의 cgroup 설정이 다시 적용될 수 있다.
+
+어느 경우든 `runc create` 경로를 다시 지나지 않으므로 `prestart` hook도 재실행되지 않는다. [NVIDIA의 GPU 접근 소실 설명](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/troubleshooting.html#containers-losing-access-to-gpus-with-error-failed-to-initialize-nvml-unknown-error)
 
 ```text
 처음 컨테이너 생성
@@ -68,7 +74,9 @@ systemctl daemon-reload
 
 그래서 프로세스와 작업 polling은 계속 살아 있는데 CUDA 초기화만 실패할 수 있었다. 컨테이너를 재시작하면 생성 과정에서 hook이 다시 실행되므로 GPU 접근도 돌아온다.
 
-우리 장애 전에도 systemd 재로딩 기록이 있었고, 다른 GPU 컨테이너에서도 NVML 오류가 발생했다. 같은 이미지와 GPU로 컨테이너를 재시작하니 CUDA 접근이 회복됐다. 다만 재시작 전의 cgroup 규칙은 확보하지 못했으므로, systemd 재로딩이 원인이었다고 확정한 것은 아니다. 관측과 맞는 가장 유력한 설명으로 남겨뒀다.
+우리 장애 전에도 systemd 재로딩 기록이 있었고, 다른 GPU 컨테이너에서도 NVML 오류가 발생했다. 같은 이미지와 GPU로 컨테이너를 재시작하니 CUDA 접근이 회복됐다.
+
+다만 재시작 전의 cgroup 규칙은 확보하지 못했으므로, systemd 재로딩이 원인이었다고 확정한 것은 아니다. 관측과 맞는 가장 유력한 설명으로 남겨뒀다.
 
 ## GPU 설정을 처음부터 OCI에 포함시키기
 
@@ -147,7 +155,9 @@ _, err := c.registry.InjectDevices(s, cdiDeviceNames...)
 
 CDI 라이브러리의 `ContainerEdits.Apply`도 장치 항목을 추가하고, 해당 장치의 cgroup 접근 규칙을 추가한다. 마운트와 환경변수 등도 같은 과정에서 적용한다. “명세를 읽는다”는 게 이 설정 변경 작업이었다. [CDI의 OCI 설정 반영 코드](https://github.com/cncf-tags/container-device-interface/blob/main/pkg/cdi/container-edits.go)
 
-containerd도 CDI 지원을 제공한다. 다만 여기서도 NVIDIA 패키지가 “CDI Docker 컨테이너”를 만들어 플러그인처럼 꽂는다는 뜻은 아니다. 예를 들어 containerd 1.7의 CRI 설정에는 `enable_cdi`, `cdi_spec_dirs`가 있다. CDI 명세를 소비하는 통합 경로가 있는 것이다. Docker를 사용할 때는 앞에서 본 Docker의 처리 경로를 구분해서 봐야 한다. [containerd 1.7 CRI 설정](https://github.com/containerd/containerd/blob/release/1.7/docs/cri/config.md)
+containerd도 CDI 지원을 제공한다. 다만 여기서도 NVIDIA 패키지가 “CDI Docker 컨테이너”를 만들어 플러그인처럼 꽂는다는 뜻은 아니다.
+
+예를 들어 containerd 1.7의 CRI 설정에는 `enable_cdi`, `cdi_spec_dirs`가 있다. CDI 명세를 소비하는 통합 경로가 있는 것이다. Docker를 사용할 때는 앞에서 본 Docker의 처리 경로를 구분해서 봐야 한다. [containerd 1.7 CRI 설정](https://github.com/containerd/containerd/blob/release/1.7/docs/cri/config.md)
 
 그러면 NVIDIA 패키지는 무엇을 해주는 걸까?
 
@@ -173,7 +183,9 @@ CDI라는 공통 규약에 맞춰 NVIDIA GPU의 설정을 생성하는 도구가
 
 이 구조를 이해하기 전에는 긴 CDI YAML을 저장소에 넣고 배포해야 하나 싶었다. 지금은 서버가 명세를 관리하고, Compose에는 사용할 장치 이름만 둔다.
 
-우선 호스트에는 NVIDIA 드라이버와 Container Toolkit이 필요하다. CDI 전용 환경에서는 `nvidia-container-toolkit-base`만으로 필요한 도구를 설치할 수도 있다. 우리 서버에는 전체 Toolkit이 이미 설치되어 있어서 관련 패키지를 함께 1.17.7에서 1.20.0으로 올렸다. 패키지 저장소와 설치 방법은 [NVIDIA 설치 가이드](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)를 따른다.
+우선 호스트에는 NVIDIA 드라이버와 Container Toolkit이 필요하다. CDI 전용 환경에서는 `nvidia-container-toolkit-base`만으로 필요한 도구를 설치할 수도 있다.
+
+우리 서버에는 전체 Toolkit이 이미 설치되어 있어서 관련 패키지를 함께 1.17.7에서 1.20.0으로 올렸다. 패키지 저장소와 설치 방법은 [NVIDIA 설치 가이드](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)를 따른다.
 
 Container Toolkit 1.18부터는 공식 `nvidia-cdi-refresh`가 명세를 자동 생성한다. 설치 후 해당 유닛이 활성화되어 있지 않다면 아래처럼 활성화할 수 있다.
 
@@ -213,7 +225,9 @@ environment:
 
 ## 지금 이해한 연결 과정
 
-적용 후 새 CDI 컨테이너에서 실제 CUDA 메모리 할당·연산·결과 읽기를 확인했다. 별도 컨테이너의 CPU 제한을 갱신해도 기존 CUDA tensor 연산이 됐고, Toolkit 설치 중 systemd 재로드를 거친 뒤에도 기존 inference의 CUDA 검사가 통과했다. 재부팅 이후와 전체 추론 경로를 모두 검증한 것은 아니다.
+적용 후 새 CDI 컨테이너에서 실제 CUDA 메모리 할당·연산·결과 읽기를 확인했다. 별도 컨테이너의 CPU 제한을 갱신해도 기존 CUDA tensor 연산이 됐고, Toolkit 설치 중 systemd 재로드를 거친 뒤에도 기존 inference의 CUDA 검사가 통과했다.
+
+재부팅 이후와 전체 추론 경로를 모두 검증한 것은 아니다.
 
 지금은 `nvidia.com/gpu=1`을 이렇게 이해하고 있다.
 

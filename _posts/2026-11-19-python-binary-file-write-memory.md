@@ -84,7 +84,9 @@ total = HEADER.size + CHUNK.size + len(json_chunk) + CHUNK.size + binary_length
 
 </details>
 
-파일을 쓰는 동안 메모리가 어디까지 올라가는지 보고 싶었다. 맥에서 `/usr/bin/time -l`로 스크립트를 돌리면 프로세스가 물리 메모리를 가장 많이 썼을 때의 값(`maximum resident set size`)이 나온다. Python 코드에 측정 코드를 넣을 필요도 없다. 셸에 내장된 `time`에는 `-l` 옵션이 없어서 경로를 다 적었다.
+파일을 쓰는 동안 메모리가 어디까지 올라가는지 보고 싶었다. 맥에서 `/usr/bin/time -l`로 스크립트를 돌리면 프로세스가 물리 메모리를 가장 많이 썼을 때의 값(`maximum resident set size`)이 나온다.
+
+Python 코드에 측정 코드를 넣을 필요도 없다. 셸에 내장된 `time`에는 `-l` 옵션이 없어서 경로를 다 적었다.
 
 먼저 배열만 만드는 스크립트를 돌렸다.
 
@@ -96,7 +98,9 @@ $ /usr/bin/time -l python baseline.py
 ...
 ```
 
-첫 줄은 스크립트가 계산한 파일 크기고 `real`은 걸린 시간이다. 여기서 비교할 값은 `444907520`바이트, 약 445MB다. 배열 416MB에 Python과 NumPy가 쓰는 메모리까지 들어 있다. 이번에는 같은 배열을 파일로 써봤다.
+첫 줄은 스크립트가 계산한 파일 크기고 `real`은 걸린 시간이다. 여기서 비교할 값은 `444907520`바이트, 약 445MB다. 배열 416MB에 Python과 NumPy가 쓰는 메모리까지 들어 있다.
+
+이번에는 같은 배열을 파일로 써봤다.
 
 ```console
 $ /usr/bin/time -l python naive.py
@@ -162,7 +166,9 @@ Type "help", "copyright", "credits" or "license" for more information.
 array([1, 2, 3, 4], dtype=uint32)
 ```
 
-`v`로 보니 첫 값이 99로 바뀌어 있었다. 미리 `tobytes()`로 복사해 둔 `c`에는 여전히 1이 남아 있었다. 앞 코드의 마지막 줄도 마찬가지다. `bytes(buffer)`로 돌려준 값은 나중에 `buffer`를 고쳐도 그대로여야 한다.
+`v`로 보니 첫 값이 99로 바뀌어 있었다. 미리 `tobytes()`로 복사해 둔 `c`에는 여전히 1이 남아 있었다.
+
+앞 코드의 마지막 줄도 마찬가지다. `bytes(buffer)`로 돌려준 값은 나중에 `buffer`를 고쳐도 그대로여야 한다.
 
 아까 CPython 코드에서 임시 사본을 만든 건 `bytearray`의 슬라이스에 대입할 때였다. 이번에는 받는 쪽도 `memoryview`로 감싸서 같은 배열을 옮겨 봤다.
 
@@ -277,7 +283,9 @@ $ /usr/bin/time -l python read_all.py
 
 숫자 두 개를 꺼내려고 433MB를 썼다.
 
-앞부분만 읽어서 JSON을 직접 해석할 수도 있다. 그러려면 헤더가 몇 바이트고 JSON이 어디서 시작하는지를 reader 밖에도 한 번 더 써야 한다. 포맷이 바뀔 때마다 두 군데를 고치기는 싫었다. reader에는 지금처럼 파일 전체를 넘기면서 필요한 부분만 읽을 방법이 있을까?
+앞부분만 읽어서 JSON을 직접 해석할 수도 있다. 그러려면 헤더가 몇 바이트고 JSON이 어디서 시작하는지를 reader 밖에도 한 번 더 써야 한다. 포맷이 바뀔 때마다 두 군데를 고치기는 싫었다.
+
+reader에는 지금처럼 파일 전체를 넘기면서 필요한 부분만 읽을 방법이 있을까?
 
 ### reader에 mmap을 넘겨 봤다
 
@@ -302,7 +310,9 @@ $ /usr/bin/time -l python read_mmap.py
 
 같은 숫자 두 개를 꺼냈는데 최대 메모리가 433MB에서 17.5MB로 줄었다. 아무 일도 안 하는 Python 프로세스가 16.5MB였으니 1MB 정도 더 쓴 셈이다.
 
-`file.read()`를 쓸 때는 reader를 부르기도 전에 416MB짜리 `bytes`가 생겼다. 파일 내용이 운영체제 캐시에 있어서 디스크를 다시 읽을 필요가 없어도, 그 `bytes`에 내용을 복사하는 데는 메모리가 든다. `mmap`으로 열었을 때 reader가 실제로 읽은 건 `count`를 찾는 데 필요한 헤더와 JSON뿐이었다.
+`file.read()`를 쓸 때는 reader를 부르기도 전에 416MB짜리 `bytes`가 생겼다. 파일 내용이 운영체제 캐시에 있어서 디스크를 다시 읽을 필요가 없어도, 그 `bytes`에 내용을 복사하는 데는 메모리가 든다.
+
+`mmap`으로 열었을 때 reader가 실제로 읽은 건 `count`를 찾는 데 필요한 헤더와 JSON뿐이었다.
 
 ### 200MB 구간을 띄엄띄엄 읽어 봤다
 
@@ -318,7 +328,9 @@ $ /usr/bin/time -l python read_mmap_part.py
 
 217MB였다. 한 바이트씩 띄엄띄엄 읽었는데 메모리는 훑고 지나간 구간만큼, 약 200MB가 늘었다.
 
-운영체제는 메모리를 페이지 단위로 관리한다. 매핑된 주소를 읽을 때 그 페이지가 아직 프로세스에 연결돼 있지 않으면 page fault가 난다고 한다. `/usr/bin/time -l`에는 디스크를 읽지 않고 처리한 page fault 횟수도 `page reclaims`로 나온다. 방금 쓴 파일이라 내용이 운영체제 캐시에 남아 있을 것 같아서 이 값도 같이 봤다.
+운영체제는 메모리를 페이지 단위로 관리한다. 매핑된 주소를 읽을 때 그 페이지가 아직 프로세스에 연결돼 있지 않으면 page fault가 난다고 한다.
+
+`/usr/bin/time -l`에는 디스크를 읽지 않고 처리한 page fault 횟수도 `page reclaims`로 나온다. 방금 쓴 파일이라 내용이 운영체제 캐시에 남아 있을 것 같아서 이 값도 같이 봤다.
 
 ```console
 $ pagesize
@@ -362,7 +374,9 @@ $ /usr/bin/time -l python read_all.py
 
 원소 개수는 두 번 다 잘 찍혔다. 첫 번째 셀에서 `BufferError`가 난 건 그다음, `with`를 빠져나오면서 `mmap`을 닫을 때였다.
 
-`read()`가 JSON을 꺼낼 때 쓴 `mapped[start:end]`는 그 구간을 복사한 `bytes`다. 같이 돌려준 `binary`는 `memoryview(mapped)[start:end]`라서 아직 `mmap`을 가리키고 있었다. 두 번째 셀에서는 `binary.release()`로 먼저 놓아줬다. 블록 밖에서 `mapped.closed`를 확인하니 `True`였다.
+`read()`가 JSON을 꺼낼 때 쓴 `mapped[start:end]`는 그 구간을 복사한 `bytes`다. 같이 돌려준 `binary`는 `memoryview(mapped)[start:end]`라서 아직 `mmap`을 가리키고 있었다.
+
+두 번째 셀에서는 `binary.release()`로 먼저 놓아줬다. 블록 밖에서 `mapped.closed`를 확인하니 `True`였다.
 
 [예제 파일](/assets/experiments/binary-write-memory/binary-write-lab/read_mmap_close.py)
 
