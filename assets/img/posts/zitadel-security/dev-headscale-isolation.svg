@@ -1,0 +1,127 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="304" viewBox="0 0 660 304" role="img" lang="en" xml:lang="en" aria-labelledby="title description">
+  <title id="title">Hiding the dev cluster behind Headscale subnet router</title>
+  <desc id="description">Before applying the Headscale subnet router and gateway SecurityPolicy, both external public traffic and team devices reached the dev Envoy Gateway over the public internet. After applying the policy, all public internet requests are rejected with 403 at the dev cluster boundary, and only devices on the Headscale tailnet reach Envoy Gateway via the in-cluster subnet router pod with a 10.244.x pod IP.</desc>
+  <style>
+    svg {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --paper: #ffffff;
+      --ink: #242628;
+      --muted: #56595c;
+      --edge: #888b8e;
+      --divider: #e2e4e7;
+      --cluster-bg: #f6f8fa;
+      --cluster-edge: #bcc3ca;
+      --cell: #eef0f2;
+      --blue: #275a78;
+      --blue-edge: #55809a;
+      --blue-cell: #e1edf4;
+      --deny: #a84242;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --paper: #1d1d1d;
+        --ink: #eeeeee;
+        --muted: #b0b4b8;
+        --edge: #888c90;
+        --divider: #333639;
+        --cluster-bg: #232629;
+        --cluster-edge: #4a5057;
+        --cell: #2d3136;
+        --blue: #b3d8ec;
+        --blue-edge: #81aabe;
+        --blue-cell: #243946;
+        --deny: #e07b7b;
+      }
+    }
+    text { fill: var(--ink); }
+    .phase { font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; fill: var(--muted); }
+    .phase.after { fill: var(--blue); }
+    .zone-label { font-size: 11px; font-weight: 600; fill: var(--muted); }
+    .box-title { font-size: 12px; font-weight: 600; text-anchor: middle; }
+    .box-sub { fill: var(--muted); font: 9.5px "IBM Plex Mono", Menlo, Consolas, monospace; text-anchor: middle; }
+    .box { rx: 4; stroke-width: 1.1; }
+    .neutral .box { fill: var(--cell); stroke: var(--edge); }
+    .accent .box { fill: var(--blue-cell); stroke: var(--blue-edge); }
+    .accent .box-title { fill: var(--blue); }
+    .accent .box-sub { fill: var(--blue); opacity: 0.88; }
+    .cluster { fill: var(--cluster-bg); stroke: var(--cluster-edge); stroke-width: 1.2; rx: 7; }
+    .link { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .link-accent { fill: none; stroke: var(--blue-edge); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .link-deny { fill: none; stroke: var(--deny); stroke-width: 1.5; stroke-dasharray: 3 3; stroke-linecap: round; }
+    .deny-x { fill: none; stroke: var(--deny); stroke-width: 1.9; stroke-linecap: round; }
+    .deny-text { fill: var(--deny); font: 600 10.5px "IBM Plex Mono", Menlo, Consolas, monospace; text-anchor: middle; }
+    .edge-label { fill: var(--blue); font: 600 9.5px "IBM Plex Mono", Menlo, Consolas, monospace; text-anchor: middle; }
+  </style>
+
+  <rect width="660" height="304" fill="var(--paper)"/>
+
+  <!-- BEFORE -->
+  <text class="phase" x="14" y="19">Before</text>
+  <text class="zone-label" x="646" y="19" text-anchor="end">dev Cluster</text>
+  <rect class="cluster" x="188" y="25" width="460" height="114"/>
+
+  <g class="neutral">
+    <rect class="box" x="12" y="34" width="132" height="42"/>
+    <text class="box-title" x="78" y="52">External</text>
+    <text class="box-sub" x="78" y="67">public IP</text>
+
+    <rect class="box" x="12" y="88" width="132" height="42"/>
+    <text class="box-title" x="78" y="106">Internal / CI</text>
+    <text class="box-sub" x="78" y="121">public IP</text>
+
+    <rect class="box" x="234" y="61" width="176" height="42"/>
+    <text class="box-title" x="322" y="79">Envoy Gateway</text>
+    <text class="box-sub" x="322" y="94">public LB IP (open)</text>
+
+    <rect class="box" x="470" y="61" width="156" height="42"/>
+    <text class="box-title" x="548" y="79">dev Services</text>
+    <text class="box-sub" x="548" y="94">ZITADEL · core-api</text>
+  </g>
+
+  <!-- Before arrows -->
+  <path class="link" d="M144 55 H196 L216 76 H230 m-5 -4 5 4 -5 4"/>
+  <path class="link" d="M144 109 H196 L216 88 H230 m-5 -4 5 4 -5 4"/>
+  <path class="link" d="M410 82 H466 m-5 -4 5 4 -5 4"/>
+
+  <!-- Divider -->
+  <line x1="12" y1="152" x2="648" y2="152" stroke="var(--divider)" stroke-width="1"/>
+
+  <!-- AFTER -->
+  <text class="phase after" x="14" y="172">After</text>
+  <text class="zone-label" x="646" y="172" text-anchor="end">dev Cluster</text>
+  <rect class="cluster" x="188" y="178" width="460" height="114"/>
+
+  <g class="neutral">
+    <rect class="box" x="12" y="187" width="132" height="42"/>
+    <text class="box-title" x="78" y="205">External</text>
+    <text class="box-sub" x="78" y="220">public IP</text>
+
+    <rect class="box" x="514" y="241" width="122" height="42"/>
+    <text class="box-title" x="575" y="259">dev Services</text>
+    <text class="box-sub" x="575" y="274">ZITADEL · core-api</text>
+  </g>
+
+  <g class="accent">
+    <rect class="box" x="12" y="241" width="132" height="42"/>
+    <text class="box-title" x="78" y="259">Internal / CI</text>
+    <text class="box-sub" x="78" y="274">Headscale tailnet</text>
+
+    <rect class="box" x="200" y="241" width="128" height="42"/>
+    <text class="box-title" x="264" y="259">subnet router</text>
+    <text class="box-sub" x="264" y="274">pod 10.244.x</text>
+
+    <rect class="box" x="356" y="241" width="136" height="42"/>
+    <text class="box-title" x="424" y="259">Envoy Gateway</text>
+    <text class="box-sub" x="424" y="274">internal CIDR only</text>
+  </g>
+
+  <!-- After arrows -->
+  <path class="link-deny" d="M144 208 H175"/>
+  <path class="deny-x" d="M173 204 L181 212 M181 204 L173 212"/>
+  <text class="deny-text" x="166" y="227">403</text>
+
+  <path class="link-accent" d="M144 262 H196 m-5 -4 5 4 -5 4"/>
+  <text class="edge-label" x="166" y="254">tunnel</text>
+  <path class="link-accent" d="M328 262 H352 m-5 -4 5 4 -5 4"/>
+  <path class="link-accent" d="M492 262 H510 m-5 -4 5 4 -5 4"/>
+</svg>

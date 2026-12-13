@@ -1,0 +1,138 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="660" height="328" viewBox="0 0 660 328" role="img" lang="en" xml:lang="en" aria-labelledby="title description">
+  <title id="title">ZITADEL management routes isolated inside the cluster</title>
+  <desc id="description">Before applying SecurityPolicy, external public traffic crossed the cluster boundary into both login and admin/management routes. After applying SecurityPolicy, external traffic can only reach login routes; external requests to admin/management routes are blocked with 403 at the cluster boundary, while internal core-api pods and port-forward reach admin/management routes entirely within the cluster.</desc>
+  <style>
+    svg {
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --paper: #ffffff;
+      --ink: #242628;
+      --muted: #56595c;
+      --edge: #888b8e;
+      --divider: #e2e4e7;
+      --cluster-bg: #f6f8fa;
+      --cluster-edge: #bcc3ca;
+      --gw-bg: #ffffff;
+      --gw-edge: #c8ccd0;
+      --cell: #eef0f2;
+      --blue: #275a78;
+      --blue-edge: #55809a;
+      --blue-cell: #e1edf4;
+      --deny: #a84242;
+    }
+    @media (prefers-color-scheme: dark) {
+      svg {
+        --paper: #1d1d1d;
+        --ink: #eeeeee;
+        --muted: #b0b4b8;
+        --edge: #888c90;
+        --divider: #333639;
+        --cluster-bg: #232629;
+        --cluster-edge: #4a5057;
+        --gw-bg: #1d1f22;
+        --gw-edge: #464a4f;
+        --cell: #2d3136;
+        --blue: #b3d8ec;
+        --blue-edge: #81aabe;
+        --blue-cell: #243946;
+        --deny: #e07b7b;
+      }
+    }
+    text { fill: var(--ink); }
+    .phase { font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; fill: var(--muted); }
+    .phase.after { fill: var(--blue); }
+    .zone-label { font-size: 11px; font-weight: 600; fill: var(--muted); }
+    .box-title { font-size: 12px; font-weight: 600; text-anchor: middle; }
+    .box-sub { fill: var(--muted); font: 9.5px "IBM Plex Mono", Menlo, Consolas, monospace; text-anchor: middle; }
+    .box { rx: 4; stroke-width: 1.1; }
+    .neutral .box { fill: var(--cell); stroke: var(--edge); }
+    .accent .box { fill: var(--blue-cell); stroke: var(--blue-edge); }
+    .accent .box-title { fill: var(--blue); }
+    .accent .box-sub { fill: var(--blue); opacity: 0.88; }
+    .cluster { fill: var(--cluster-bg); stroke: var(--cluster-edge); stroke-width: 1.2; rx: 7; }
+    .gw { fill: var(--gw-bg); stroke: var(--gw-edge); stroke-width: 1; stroke-dasharray: 4 3; rx: 5; }
+    .link { fill: none; stroke: var(--edge); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+    .link-accent { fill: none; stroke: var(--blue-edge); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .link-deny { fill: none; stroke: var(--deny); stroke-width: 1.5; stroke-dasharray: 3 3; stroke-linecap: round; }
+    .deny-x { fill: none; stroke: var(--deny); stroke-width: 1.9; stroke-linecap: round; }
+    .deny-text { fill: var(--deny); font: 600 10.5px "IBM Plex Mono", Menlo, Consolas, monospace; text-anchor: middle; }
+  </style>
+
+  <rect width="660" height="328" fill="var(--paper)"/>
+
+  <!-- BEFORE -->
+  <text class="phase" x="14" y="19">Before</text>
+  <text class="zone-label" x="646" y="19" text-anchor="end">Cluster</text>
+  <rect class="cluster" x="162" y="25" width="486" height="122"/>
+  <rect class="gw" x="332" y="31" width="220" height="110"/>
+  <text class="zone-label" x="442" y="19" text-anchor="middle">Envoy Gateway</text>
+
+  <g class="neutral">
+    <rect class="box" x="12" y="36" width="114" height="42"/>
+    <text class="box-title" x="69" y="54">External</text>
+    <text class="box-sub" x="69" y="69">public IP</text>
+
+    <rect class="box" x="174" y="94" width="140" height="42"/>
+    <text class="box-title" x="244" y="112">core-api</text>
+    <text class="box-sub" x="244" y="127">10.244.x</text>
+
+    <rect class="box" x="340" y="36" width="204" height="42"/>
+    <text class="box-title" x="442" y="54">Login routes</text>
+    <text class="box-sub" x="442" y="69">/ui/v2/login, /oauth/v2</text>
+
+    <rect class="box" x="340" y="94" width="204" height="42"/>
+    <text class="box-title" x="442" y="112">Admin / Mgmt routes</text>
+    <text class="box-sub" x="442" y="127">/admin, /management, /ui/console</text>
+
+    <rect class="box" x="566" y="65" width="74" height="42"/>
+    <text class="box-title" x="603" y="90">ZITADEL</text>
+  </g>
+
+  <!-- Before arrows -->
+  <path class="link" d="M126 52 H336 m-5 -4 5 4 -5 4"/>
+  <path class="link" d="M126 66 H144 L156 85 H320 L330 107 H336 m-5 -4 5 4 -5 4"/>
+  <path class="link" d="M314 118 H336 m-5 -4 5 4 -5 4"/>
+  <path class="link" d="M544 57 H552 L560 79 H562 m-4 -3.5 4 3.5 -4 3.5"/>
+  <path class="link" d="M544 115 H552 L560 93 H562 m-4 -3.5 4 3.5 -4 3.5"/>
+
+  <!-- Divider -->
+  <line x1="12" y1="162" x2="648" y2="162" stroke="var(--divider)" stroke-width="1"/>
+
+  <!-- AFTER -->
+  <text class="phase after" x="14" y="182">After</text>
+  <text class="zone-label" x="646" y="182" text-anchor="end">Cluster</text>
+  <rect class="cluster" x="162" y="188" width="486" height="126"/>
+  <rect class="gw" x="332" y="194" width="220" height="114"/>
+  <text class="zone-label" x="442" y="182" text-anchor="middle">Envoy Gateway</text>
+
+  <g class="neutral">
+    <rect class="box" x="12" y="199" width="114" height="42"/>
+    <text class="box-title" x="69" y="217">External</text>
+    <text class="box-sub" x="69" y="232">public IP</text>
+
+    <rect class="box" x="340" y="199" width="204" height="42"/>
+    <text class="box-title" x="442" y="217">Login routes</text>
+    <text class="box-sub" x="442" y="232">/ui/v2/login, /oauth/v2</text>
+
+    <rect class="box" x="566" y="229" width="74" height="42"/>
+    <text class="box-title" x="603" y="254">ZITADEL</text>
+  </g>
+
+  <g class="accent">
+    <rect class="box" x="170" y="257" width="150" height="44"/>
+    <text class="box-title" x="245" y="275" style="font-size: 11px;">core-api / port-forward</text>
+    <text class="box-sub" x="245" y="291">10.244.x · 127.0.0.1</text>
+
+    <rect class="box" x="340" y="257" width="204" height="44"/>
+    <text class="box-title" x="442" y="275">Admin / Mgmt (allowlist)</text>
+    <text class="box-sub" x="442" y="291">/admin, /management, /ui/console</text>
+  </g>
+
+  <!-- After arrows -->
+  <path class="link" d="M126 216 H336 m-5 -4 5 4 -5 4"/>
+  <path class="link-deny" d="M126 230 H140 L152 250"/>
+  <path class="deny-x" d="M149 247 L157 255 M157 247 L149 255"/>
+  <text class="deny-text" x="142" y="271">403</text>
+  <path class="link-accent" d="M320 279 H336 m-5 -4 5 4 -5 4"/>
+  <path class="link" d="M544 220 H552 L560 243 H562 m-4 -3.5 4 3.5 -4 3.5"/>
+  <path class="link-accent" d="M544 279 H552 L560 257 H562 m-4 -3.5 4 3.5 -4 3.5"/>
+</svg>
